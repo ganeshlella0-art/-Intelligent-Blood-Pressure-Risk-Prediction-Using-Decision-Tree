@@ -1,0 +1,161 @@
+# Import required classes and packages
+import pandas as pd
+import numpy as np
+from sklearn.preprocessing import StandardScaler
+from sklearn.preprocessing import LabelEncoder
+from sklearn.model_selection import train_test_split
+from sklearn.metrics import mean_squared_error
+from sklearn.tree import DecisionTreeClassifier
+from sklearn.metrics import accuracy_score
+from sklearn.metrics import precision_score
+from sklearn.metrics import recall_score
+from sklearn.metrics import f1_score
+import seaborn as sns
+import matplotlib.pyplot as plt
+from sklearn.metrics import confusion_matrix
+from sklearn.linear_model import LogisticRegression
+import seaborn as sns
+import smtplib
+import warnings
+warnings.filterwarnings('ignore')
+
+dataset = pd.read_csv("Dataset/human_vital_signs_dataset_2024.csv")
+dataset
+
+le = LabelEncoder()
+dataset['Risk_Code'] = le.fit_transform(dataset['Risk Category'])
+
+# Optional: Create a human-readable column for plot clarity (though here it's the same as original)
+dataset['Risk_Label'] = le.inverse_transform(dataset['Risk_Code'])
+
+# Plot the distribution of risk categories
+plt.figure(figsize=(10, 5))
+sns.countplot(x='Risk_Label', data=dataset, palette='Set2')
+plt.xticks(rotation=60, ha='right')
+plt.ylabel("Count")
+plt.xlabel("")
+plt.title("Distribution of Risk Categories")
+plt.tight_layout()
+plt.show()
+
+# Dataset pre-processing such as label encoding to integer values
+# Step 1: Unique class labels in 'Risk Category'
+labels = np.unique(dataset['Risk Category'])
+
+# Step 2: Apply label encoding
+le = LabelEncoder()
+dataset['Risk_Code'] = le.fit_transform(dataset['Risk Category'].astype(str))
+
+# Step 3: (Optional but useful) Keep the original label for reference
+dataset['Risk_Label'] = le.inverse_transform(dataset['Risk_Code'])
+
+# Step 4: Handle missing values by filling with column means (only for numeric columns)
+dataset.fillna(dataset.mean(numeric_only=True), inplace=True)
+
+# Display the updated dataset
+dataset.head()
+
+# Step 1: Clean column names
+dataset.columns = dataset.columns.str.strip()
+
+# Step 2: Encode Gender
+dataset['Gender'] = dataset['Gender'].map({'Male': 0, 'Female': 1})
+
+# Step 3: Encode the Risk Category
+le = LabelEncoder()
+dataset['Risk_Code'] = le.fit_transform(dataset['Risk Category'].astype(str))
+dataset['Risk_Label'] = le.inverse_transform(dataset['Risk_Code'])
+
+# Step 4: Fill missing values with mean
+dataset.fillna(dataset.mean(numeric_only=True), inplace=True)
+
+# Step 5: Set Y and drop unnecessary columns
+Y = dataset['Risk_Code'].ravel()
+dataset.drop(['Timestamp', 'Risk Category', 'Risk_Code', 'Risk_Label'], axis=1, inplace=True)
+
+# Step 6: Normalize numeric data
+X = dataset.values.astype(float)
+scaler = StandardScaler()
+X = scaler.fit_transform(X)
+
+# Step 7: Shuffle
+indices = np.arange(X.shape[0])
+np.random.shuffle(indices)
+X = X[indices]
+Y = Y[indices]
+
+print("Normalized Values =\n", X)
+
+# Split data into train and test sets
+X_train, X_test, y_train, y_test = train_test_split(X, Y, test_size=0.3)
+print("Train & Test Dataset Split")
+print("70% records used to train algorithms : " + str(X_train.shape[0]))
+print("30% records features used to test algorithms : " + str(X_test.shape[0]))
+
+# Initialize metric lists
+accuracy = []
+precision = []
+recall = []
+fscore = []
+
+#function to calculate accuracy and other metrics
+def calculateMetrics(algorithm, testY, predict):
+    p = precision_score(testY, predict, average='macro') * 100
+    r = recall_score(testY, predict, average='macro') * 100
+    f = f1_score(testY, predict, average='macro') * 100
+    a = accuracy_score(testY, predict) * 100
+    accuracy.append(a)
+    precision.append(p)
+    recall.append(r)
+    fscore.append(f)
+    print(algorithm+" Accuracy  :  "+str(round(a, 3)))
+    print(algorithm+" Precision  :  "+str(round(p, 3)))
+    print(algorithm+" F-Score  :  "+str(round(f, 3)))
+    print(algorithm+" Recall  :  "+str(round(r, 3)))
+    conf_matrix = confusion_matrix(y_test, predict) 
+    plt.figure(figsize =(6, 3)) 
+    ax = sns.heatmap(conf_matrix, xticklabels = labels, yticklabels = labels, annot = True, cmap="viridis" ,fmt ="g");
+    ax.set_ylim([0,len(labels)])
+    plt.title(algorithm+" Confusion matrix") 
+    plt.xticks(rotation=90)
+    plt.ylabel('True class') 
+    plt.xlabel('Predicted class') 
+    plt.show()  
+
+# Train Decision Tree on training set
+dt = DecisionTreeClassifier(max_depth=5)
+dt.fit(X_train, y_train)
+
+# Predict on test set
+predict = dt.predict(X_test)
+
+# Evaluate using your custom function
+calculateMetrics("Decision Tree", y_test, predict)
+
+# Training Logistic Regression on 70% training data
+lr = LogisticRegression(solver="liblinear")
+lr.fit(X_train, y_train)
+
+# Prediction on test data
+predict = lr.predict(X_test)
+
+# Calculate metrics
+calculateMetrics("Logistic Regression", y_test, predict)
+
+
+
+df = pd.DataFrame([['Decision Tree','Precision',precision[0]],['Decision Tree','Recall',recall[0]],['Decision Tree','F1 Score',fscore[0]],['Decision Tree','Accuracy',accuracy[0]],
+                       ['Logistic Regression','Precision',precision[1]],['Logistic Regression','Recall',recall[1]],['Logistic Regression','F1 Score',fscore[1]],['Logistic Regression','Accuracy',accuracy[1]],
+                      ],columns=['Parameters','Algorithms','Value'])
+df.pivot("Parameters", "Algorithms", "Value").plot(kind='bar')
+plt.title("All Algorithms Performance Graph")
+plt.show()
+
+# display all algorithm performance
+algorithms = ['Decision Tree', 'Logistic Regression']
+data = []
+for i in range(len(accuracy)):
+    data.append([algorithms[i], accuracy[i], precision[i], recall[i], fscore[i]])
+    
+data = pd.DataFrame(data, columns=['Algorithm Name', 'Accuracy', 'Precision', 'Recall', 'FSCORE'])
+data
